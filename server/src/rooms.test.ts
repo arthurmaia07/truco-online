@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { io, type Socket } from 'socket.io-client';
+import type { Action, ClientEvents, Reply, RoomView, ServerEvents, Session } from '../../shared/protocol.js';
+import { createTrucoServer } from './index.js';
+
+type Client = Socket<ServerEvents, ClientEvents>;
+type Peer = { socket: Client; view?: RoomView };
+
+async function waitFor<T>(read: () => T | undefined | false) {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    const result = read();
+    if (result !== undefined && result !== false) return result;
+    await delay(5);
+  }
+  throw new Error('O estado esperado não chegou.');
+}
+
+function unwrap<T>(reply: Reply<T>) {
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.data;
+}
+
+for (const size of [2, 4] as const) {
+  test(`partida completa ${size === 2 ? '1×1' : '2×2'} via WebSocket`, { timeout: 15000 }, async t => {
+    const { http, io: server } = createTrucoServer(['http://localhost:5173'], 100);
+    const clients: Peer[] = [];
+    t.after(async () => {
+      clients.forEach(({ socket }) => socket.disconnect());
+      await server.close();
+    });
+    http.listen(0, '127.0.0.1');
+    await once(http, 'listening');
+    const address = http.address();
+    assert(address && typeof address !== 'string');
+    const url = `http://127.0.0.1:${address.port}`;
+    assert.equal((await fetch(url + '/health')).status, 200);
+
+    async function connect() {
+      const socket: Client = io(url, { transports: ['websocket'], forceNew: true });
+      const peer: Peer = { socket };
+      clients.push(peer);
+      socket.on('room', view => { peer.view = view; });
+      await once(socket, 'connect');
+      return peer;
+    }
+
+    const act = (peer: Peer, action: Action) => peer.socket.timeout(2000).emitWithAck('action', action);
+    const host = await connect();
+    const session = unwrap(await host.socket.timeout(2000).emitWithAck('create', { name: 'Ana', size }));
+    assert.match(session.code, /^\d{6}$/);
+    assert.equal((await act(host, { type: 'start' })).ok, false);
+    const players = [host];
+    const sessions: Session[] = [session];
+    for (let index = 1; index < size; index++) {
+      const peer = await connect();
+      sessions.push(unwrap(await peer.socket.timeout(2000).emitWithAck('join', { name: 'Jogador ' + index, code: session.code })));
+      players.push(peer);
+    }
+
+    unwrap(await act(players[1], { type: 'chat', text: 'Boa partida!' }));
+    await waitFor(() => host.view?.messages.some(message => message.text === 'Boa partida!'));
+    assert.equal((await act(players[1], { type: 'start' })).ok, false);
+    if (size === 4) {
+      unwrap(await act(host, { type: 'swap', seat: 1 }));
+      await waitFor(() => host.view?.seat === 1);
+    }
+    unwrap(await act(host, { type: 'start' }));
+    await waitFor(() => players.every(peer => peer.view?.table?.hand.length === 3));
+    const dealt = players.flatMap(peer => peer.view!.table!.hand);
+    assert.equal(new Set(dealt.map(card => JSON.stringify(card))).size, size * 3);
+    for (const peer of players) {
+      const view = peer.view!;
+      assert.equal(view.table!.partnerHand.length, 0);
+      const wire = JSON.stringify(view);
+      for (const card of dealt) {
+        if (!view.table!.hand.some(own => JSON.stringify(own) === JSON.stringify(card))) {
+          assert(!wire.includes(JSON.stringify(card)));
+        }
+      }
+      assert(!wire.includes(session.token));
+    }
+
+    const original = players[1].view!;
+    players[1].socket.disconnect();
+    await waitFor(() => host.view?.players.some(player => player.seat === original.seat && !player.online));
+    const reconnect = await connect();
+    const invalid = await reconnect.socket.timeout(2000).emitWithAck('resume', { code: session.code, token: 'incorreto' });
+    assert.equal(invalid.ok, false);
+    unwrap(await reconnect.socket.timeout(2000).emitWithAck('resume', sessions[1]));
+    players[1] = reconnect;
+    await waitFor(() => reconnect.view?.table);
+    assert.equal(reconnect.view!.seat, original.seat);
+    assert.deepEqual(reconnect.view!.table!.hand, original.table!.hand);
+
+    const find = (seat: number) => players.find(peer => peer.view?.seat === seat)!;
+    const initial = host.view!.table!;
+    assert.equal((await act(find((initial.turn + 1) % size), { type: 'play', index: 0, covered: false })).ok, false);
+    for (let hand = 1; hand <= 5; hand++) {
+      const table = await waitFor(() => host.view?.table?.number === hand && host.view.table);
+      const opening = find(table.turn);
+      const opponent = find((table.turn + 1) % size);
+      if (hand === 1) {
+        for (let index = 0; index < size; index++) {
+          const state = host.view!.table!;
+          unwrap(await act(find(state.turn), { type: 'play', index: 0, covered: false }));
+          await waitFor(() => host.view!.table!.rounds.length > 0 || host.view!.table!.plays.length > index);
+        }
+        const state = host.view!.table!;
+        const player = find(state.turn);
+        const hidden = player.view!.table!.hand[0];
+        unwrap(await act(player, { type: 'play', index: 0, covered: true }));
+        await waitFor(() => host.view!.table!.plays.length === 1);
+        assert.equal(host.view!.table!.plays[0].card, null);
+        assert(!JSON.stringify(host.view).includes(JSON.stringify(hidden)));
+      }
+
+      const turn = host.view!.table!.turn;
+      const caller = hand === 1 ? find(turn) : opening;
+      const responder = hand === 1 ? find((turn + 1) % size) : opponent;
+      unwrap(await act(caller, { type: 'bid' }));
+      unwrap(await act(responder, { type: 'answer', response: 'raise' }));
+      unwrap(await act(caller, { type: 'answer', response: 'raise' }));
+      unwrap(await act(responder, { type: 'answer', response: 'raise' }));
+      unwrap(await act(caller, { type: 'answer', response: 'fold' }));
+      const outcome = await waitFor(() => host.view?.table?.number === hand && host.view.table.result && host.view.table);
+      assert.equal(outcome.result!.points, 9);
+      if (outcome.winner !== null) break;
+    }
+    assert.notEqual(host.view!.table!.winner, null);
+    assert.equal(Math.max(...host.view!.table!.score), 12);
+    for (const peer of players) unwrap(await act(peer, { type: 'rematch' }));
+    await waitFor(() => players.every(peer => peer.view?.table?.score.every(score => score === 0)));
+    unwrap(await act(players.at(-1)!, { type: 'leave' }));
+    await waitFor(() => host.view?.table === null && host.view.players.length === size - 1);
+  });
+}
