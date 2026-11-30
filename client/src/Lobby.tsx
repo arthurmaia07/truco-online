@@ -1,3 +1,6 @@
+import { BookOpen, TriangleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Brand } from './Brand.js';
 import { useState } from 'react';
 import type { Action, RoomView } from '../../shared/protocol.js';
 import { teamOf } from '../../shared/protocol.js';
@@ -12,17 +15,16 @@ export function Welcome({ invite, disabled, enter }: { invite: string; disabled:
   const [size, setSize] = useState<2 | 4>(4);
   return <main className="welcome shell">
     <section className="hero">
-      <div className="eyebrow"><span>✦</span> TRUCO PAULISTA</div>
-      <h1>Truco com<br /><em>Amigos.</em></h1>
-      <p>Monte sua mesa, convide a turma e jogue<br className="desktop-break" /> Truco Paulista em tempo real.</p>
+      <Brand hero />
+      <p>Truco Paulista online. Chame a turma e abra uma mesa.</p>
       <div className="hero-art" aria-hidden="true">
-        <div className="table-rim"><div className="felt"><div className="felt-line" /></div></div>
         <div className="hero-cards">
           <PlayingCard card={{ rank: 'A', suit: '♥' }} />
           <PlayingCard card={{ rank: '3', suit: '♠' }} />
           <PlayingCard card={{ rank: '4', suit: '♣' }} />
         </div>
       </div>
+      <p className="lara-note"><TriangleAlert size={17} aria-hidden="true" /> Vai jogar com a Lara? Cuidado!</p>
     </section>
     <section className="entry panel">
       <div className="segmented" aria-label="Acesso à mesa">
@@ -56,6 +58,7 @@ export function Welcome({ invite, disabled, enter }: { invite: string; disabled:
           {mode === 'create' ? 'Criar sala privada' : 'Entrar na sala'}
         </button>
       </form>
+      <Link className="tutorial-link" to="/#como-jogar"><BookOpen size={18} /> Como jogar</Link>
     </section>
   </main>;
 }
@@ -72,7 +75,7 @@ export function Waiting({ room, act, disabled }: { room: RoomView; act: (action:
     <h1>Sala de espera</h1>
     <p>{room.players.filter(player => player.online).length} de {room.size} conectados</p>
     <div className="teams">
-      {([0, 1] as const).map(team => <section key={team}>
+      {([0, 1] as const).map(team => <section key={team} className={`team-${team}`}>
         <h2>Equipe {team === 0 ? 'A' : 'B'}</h2>
         {Array.from({ length: room.size }, (_, seat) => seat).filter(seat => teamOf(seat) === team).map(seat => {
           const player = room.players.find(member => member.seat === seat);

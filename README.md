@@ -1,6 +1,6 @@
-# Truco com Amigos
+# Truco Besties 3.0 Pro Max
 
-Truco Paulista em tempo real para dois ou quatro jogadores. Cada pessoa entra com um apelido e o código da mesa ou abre um convite. A mesa inclui chat, placar, sons que podem ser silenciados e revanche por consenso.
+Truco Paulista em tempo real para dois ou quatro jogadores. Cada pessoa entra com um apelido e o código da mesa ou abre um convite. A mesa inclui placar, sons que podem ser silenciados e revanche por consenso. A sala de espera tem chat de texto. Durante a partida 2×2, a comunicação passa a ser por emojis privados da dupla.
 
 ## Tecnologias e estrutura
 
@@ -29,6 +29,13 @@ Os padrões locais funcionam sem arquivos de ambiente. Para personalizá-los, co
 | `CLIENT_ORIGINS` | Servidor | `http://localhost:5173`. Aceita várias origens exatas separadas por vírgulas, incluindo protocolo e porta quando aplicável. |
 | `VITE_SERVER_URL` | Cliente, durante o build | `http://localhost:3001`. Em produção, use o endereço HTTPS público do backend. |
 
+## Tutorial, guia e emojis
+
+- **Como jogar** abre o tutorial com exemplos interativos de manilhas, força e empate. O tutorial e o guia usam a mesma hierarquia do servidor.
+- **Guia de cartas** fica no canto superior da mesa e atualiza as manilhas conforme a vira. Ele mostra a ordem dos naipes e a carta comum mais forte e mais fraca da mão.
+- **Emojis da dupla** abre o seletor perto da sua mão em partidas 2×2. O servidor aceita apenas os 20 emojis do seletor, com um intervalo mínimo de um segundo por sessão. Os adversários não recebem os eventos que contêm as reações da dupla.
+- A dupla tem um histórico de até 20 reações da partida. Você pode silenciar as notificações recebidas e continuar consultando o histórico. Uma revanche começa com o histórico vazio.
+
 ## Regras da mesa
 
 - O baralho tem 40 cartas, sem 8, 9, 10 ou coringas. Cada jogador recebe três. A ordem crescente é 4, 5, 6, 7, Q, J, K, A, 2, 3. O valor seguinte à vira vira manilha, voltando ao 4 depois do 3. Entre manilhas, a ordem crescente de naipes é ouros, espadas, copas e paus. Os outros valores empatam independentemente do naipe.
@@ -50,7 +57,7 @@ npm run lint
 npm run build
 ```
 
-Os testes de regras cobrem distribuição, hierarquia, manilhas, turnos, empates, apostas, pontuação, mão de onze, mão de ferro e vitória. Os testes de integração abrem servidores locais e conectam dois e quatro clientes por WebSocket para jogar partidas completas, testar chat, retomar uma sessão, verificar a visão privada, jogar carta coberta e pedir revanche.
+Os testes de regras cobrem distribuição, hierarquia, manilhas, turnos, empates, apostas, pontuação, mão de onze, mão de ferro e vitória. Os testes de integração abrem servidores locais e conectam dois e quatro clientes por WebSocket para jogar partidas completas, testar chat, retomar uma sessão, verificar a visão privada, jogar carta coberta, pedir revanche e confirmar que só a dupla recebe emojis válidos, com proteção contra spam.
 
 O build gera `client/dist/` e `dist-server/`. Para iniciar o servidor compilado, execute `npm start`.
 

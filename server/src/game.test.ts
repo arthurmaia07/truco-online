@@ -1,3 +1,4 @@
+import { manilhaCards } from '../../shared/cards.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, makeDeck, manilha, resolveHand, resolveRound, strength } from './game.js';
@@ -87,4 +88,17 @@ test('mão de onze protege as cartas dos adversários e bloqueia aumentos', () =
   assert.throws(() => game.requestBid(game.turn));
   for (let index = 0; index < 12 && !game.result; index++) game.play(game.turn, 0, false);
   if (game.result?.winner !== null) assert.equal(game.winner, game.result?.winner);
+});
+
+
+test('o guia acompanha cada vira e apresenta as manilhas em ordem decrescente', () => {
+  const game = new Game(2, makeDeck);
+  for (const rank of ranks) {
+    const nextRank = ranks[(ranks.indexOf(rank) + 1) % ranks.length];
+    game.vira = { rank, suit: '♦' };
+    const cards = manilhaCards(game.view(0).vira);
+    assert.deepEqual(cards.map(card => card.rank), [nextRank, nextRank, nextRank, nextRank]);
+    assert.deepEqual(cards.map(card => card.suit), ['♣', '♥', '♠', '♦']);
+    assert.deepEqual(cards.map(card => strength(card, game.vira)), [13, 12, 11, 10]);
+  }
 });

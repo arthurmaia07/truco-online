@@ -24,6 +24,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const origins = (process.env.CLIENT_ORIGINS ?? 'http://localhost:5173').split(',').map(value => value.trim());
   const port = Number(process.env.PORT ?? 3001);
   createTrucoServer(origins).http.listen(port, '0.0.0.0', () => {
-    console.log(`Servidor de Truco na porta ${port}`);
+    console.log(`Truco Besties 3.0 Pro Max na porta ${port}`);
   });
 }

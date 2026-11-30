@@ -1,6 +1,11 @@
 export const ranks = ['4', '5', '6', '7', 'Q', 'J', 'K', 'A', '2', '3'] as const;
 export const suits = ['♦', '♠', '♥', '♣'] as const;
 export type Card = { rank: typeof ranks[number]; suit: typeof suits[number] };
+export const partnerEmojis = ['👍', '👎', '😂', '😎', '😡', '😬', '😱', '🤔', '🤫', '🔥', '👀', '💪', '🤝', '❤️', '💀', '🙏', '🎉', '😏', '😭', '🤦'] as const;
+export type PartnerEmoji = typeof partnerEmojis[number];
+export type PartnerReaction = { id: number; seat: number; emoji: PartnerEmoji; at: number };
+export const emojiInterval = 1000;
+
 export type Team = 0 | 1;
 export type Stake = 1 | 3 | 6 | 9 | 12;
 export type Bid = { by: Team; value: Exclude<Stake, 1> };
@@ -36,13 +41,15 @@ export type RoomView = {
   table: Table | null;
   messages: Message[];
   rematch: number[];
+  reactions: PartnerReaction[];
 };
 export type Action =
   | { type: 'seat' | 'swap'; seat: number }
   | { type: 'start' | 'bid' | 'leave' | 'rematch' }
   | { type: 'play'; index: number; covered: boolean }
   | { type: 'answer'; response: 'accept' | 'raise' | 'fold' }
-  | { type: 'chat'; text: string };
+  | { type: 'chat'; text: string }
+  | { type: 'emoji'; emoji: PartnerEmoji };
 export type Reply<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 export type Session = { code: string; token: string };
 export interface ClientEvents {

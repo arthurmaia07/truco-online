@@ -1,3 +1,4 @@
+import { strength } from '../../shared/cards.js';
 import { randomInt } from 'node:crypto';
 import { otherTeam, ranks, suits, teamOf } from '../../shared/protocol.js';
 import type { Bid, Card, Play, Round, Stake, Table, Team } from '../../shared/protocol.js';
@@ -7,9 +8,7 @@ export function assertRule(condition: unknown, message: string): asserts conditi
 }
 
 export const makeDeck = () => ranks.flatMap(rank => suits.map(suit => ({ rank, suit })));
-export const manilha = (vira: Card) => ranks[(ranks.indexOf(vira.rank) + 1) % ranks.length];
-export const strength = (card: Card, vira: Card) =>
-  card.rank === manilha(vira) ? ranks.length + suits.indexOf(card.suit) : ranks.indexOf(card.rank);
+export { manilha, strength } from '../../shared/cards.js';
 
 export function shuffle(deck: Card[]): Card[] {
   const cards = [...deck];

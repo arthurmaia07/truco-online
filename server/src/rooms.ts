@@ -1,16 +1,19 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import type { ClientEvents, Message, Reply, ServerEvents, Session } from '../../shared/protocol.js';
+import { emojiInterval, partnerEmojis, teamOf } from '../../shared/protocol.js';
+import type { PartnerReaction } from '../../shared/protocol.js';
 import { assertRule, Game } from './game.js';
 
 type Connection = Socket<ClientEvents, ServerEvents>;
-type Member = { token: string; name: string; seat: number; socket?: Connection; expiry?: NodeJS.Timeout };
+type Member = { token: string; name: string; seat: number; socket?: Connection; expiry?: NodeJS.Timeout; lastReaction?: number };
 type Room = {
   code: string;
   size: 2 | 4;
   members: Member[];
   game?: Game;
   messages: Message[];
+  reactions: [PartnerReaction[], PartnerReaction[]];
   rematch: Set<Member>;
   timer?: NodeJS.Timeout;
   expires?: NodeJS.Timeout;
@@ -41,12 +44,14 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
   const rooms = new Map<string, Room>();
   let messageId = 0;
 
-  function publish(room: Room) {
+  function publish(room: Room, team?: 0 | 1) {
     const players = room.members.map(({ name, seat, socket }) => ({ name, seat, online: Boolean(socket) }));
     for (const member of room.members) {
+      if (team !== undefined && teamOf(member.seat) !== team) continue;
       member.socket?.emit('room', {
         code: room.code, size: room.size, players, seat: member.seat, host: room.members[0].seat,
-        table: room.game?.view(member.seat) ?? null, messages: room.messages,
+        table: room.game?.view(member.seat) ?? null, messages: room.game ? [] : room.messages,
+        reactions: room.reactions[teamOf(member.seat)],
         rematch: [...room.rematch].map(player => player.seat),
       });
     }
@@ -115,7 +120,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
       assertRule(size === 2 || size === 4, 'Modalidade inválida.');
       let code: string;
       do code = String(randomInt(100000, 1000000)); while (rooms.has(code));
-      const room: Room = { code, size, members: [], messages: [], rematch: new Set() };
+      const room: Room = { code, size, members: [], messages: [], reactions: [[], []], rematch: new Set() };
       rooms.set(code, room);
       return add(room, nickname);
     }));
@@ -149,6 +154,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
           member.socket = undefined;
           room.members = room.members.filter(player => player !== member);
           room.game = undefined;
+          room.reactions = [[], []];
           room.rematch.clear();
           clearTimeout(room.timer);
           room.timer = undefined;
@@ -175,7 +181,22 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
             room.members.every(player => player.socket), 'A mesa precisa estar completa e conectada.');
           room.game = new Game(room.size);
           break;
+        case 'emoji': {
+          assertRule(game && game.winner === null && room.size === 4, 'Os emojis estão disponíveis durante partidas em duplas.');
+          const emoji = partnerEmojis.find(value => value === action.emoji);
+          assertRule(emoji && Object.keys(action).length === 2, 'Emoji inválido.');
+          const now = Date.now();
+          assertRule(member.lastReaction === undefined || now - member.lastReaction >= emojiInterval,
+            'Aguarde um segundo entre os emojis.');
+          member.lastReaction = now;
+          const team = teamOf(member.seat);
+          const reaction: PartnerReaction = { id: ++messageId, emoji, seat: member.seat, at: now };
+          room.reactions[team] = [...room.reactions[team], reaction].slice(-20);
+          publish(room, team);
+          return undefined;
+        }
         case 'chat':
+          assertRule(!game, 'O chat de texto está disponível na sala de espera.');
           room.messages.push({ id: ++messageId, name: member.name, text: clean(action.text, 250, 'Mensagem') });
           room.messages = room.messages.slice(-60);
           break;
@@ -184,6 +205,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
           room.rematch.add(member);
           if (room.members.every(player => room.rematch.has(player))) {
             room.game = new Game(room.size);
+            room.reactions = [[], []];
             room.rematch.clear();
           }
           break;
@@ -218,6 +240,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
         if (member.socket || rooms.get(room.code) !== room || !room.members.includes(member)) return;
         room.members = room.members.filter(player => player !== member);
         room.game = undefined;
+        room.reactions = [[], []];
         room.rematch.clear();
         clearTimeout(room.timer);
         room.timer = undefined;

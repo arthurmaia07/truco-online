@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Copy, Link2, LogOut, Volume2, VolumeX } from 'lucide-react';
+import { Brand } from './Brand.js';
+import { Tutorial } from './Tutorial.js';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-600.css';
+import '@fontsource/inter/latin-700.css';
+import '@fontsource/space-grotesk/latin-700.css';
 import type { Action, RoomView } from '../../shared/protocol.js';
 import { unlockAudio } from './audio.js';
 import { Waiting, Welcome } from './Lobby.js';
@@ -30,13 +37,14 @@ function Chat({ room, act, disabled }: { room: RoomView; act: (action: Action, d
 function App() {
   const { code } = useParams();
   const navigate = useNavigate();
+  const tutorial = useLocation().hash === '#como-jogar';
   const { room, online, restoring, error, busy, enter, act } = useRoom();
   const [muted, setMuted] = useState(() => localStorage.getItem('truco-muted') === 'true');
   const [copyStatus, setCopyStatus] = useState('');
 
   useEffect(() => {
-    if (room && room.code !== code) navigate('/sala/' + room.code, { replace: true });
-  }, [room, code, navigate]);
+    if (room && !tutorial && room.code !== code) navigate('/sala/' + room.code, { replace: true });
+  }, [room, code, navigate, tutorial]);
 
   async function copy(value: string, label: string) {
     try {
@@ -51,24 +59,24 @@ function App() {
   return <div onPointerDown={unlockAudio} onKeyDown={unlockAudio}>
     <header className="topbar">
       <div className="shell flex items-center justify-between gap-3">
-        {room ? <span className="brand"><i>♣</i> Truco com Amigos</span> :
-          <Link className="brand" to="/"><i>♣</i> Truco com Amigos</Link>}
+        {room ? <Brand /> :
+          <Link to="/" aria-label="Início"><Brand /></Link>}
         <div className="top-controls">
           <span className="network"><i className={online ? 'connected' : ''} />{online ? 'Conectado' : 'Reconectando…'}</span>
           <button aria-pressed={muted} onClick={() => {
             localStorage.setItem('truco-muted', String(!muted));
             setMuted(!muted);
-          }}>{muted ? 'Ativar som' : 'Silenciar'}</button>
+          }} aria-label={muted ? 'Ativar som' : 'Silenciar som'}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
         </div>
       </div>
     </header>
     {error && <p className="notice shell" role="alert">{error}</p>}
-    {room ? <main className="shell room">
+    {tutorial ? <Tutorial /> : room ? <main className="shell room">
       <div className="room-bar">
         <span>Sala <strong>{room.code}</strong></span>
         <div>
-          <button onClick={() => void copy(room.code, 'Código')}>Copiar código</button>
-          <button onClick={() => void copy(new URL('/sala/' + room.code, location.origin).href, 'Link')}>Copiar link</button>
+          <button onClick={() => void copy(room.code, 'Código')}><Copy size={16} /> Copiar código</button>
+          <button onClick={() => void copy(new URL('/sala/' + room.code, location.origin).href, 'Link')}><Link2 size={17} /> Copiar link</button>
           <button disabled={disabled} onClick={() => {
             if (!room.table || window.confirm('Sair agora encerra a partida. Deseja sair?')) {
               act({ type: 'leave' }, () => {
@@ -76,14 +84,14 @@ function App() {
                 navigate('/');
               });
             }
-          }}>Sair</button>
+          }}><LogOut size={17} /> Sair</button>
         </div>
       </div>
       {copyStatus && <p className="copy-status" role="status">{copyStatus}</p>}
-      <div className="room-grid">
-        {room.table ? <Match key={room.table.number} room={room} table={room.table} act={act} muted={muted} disabled={disabled} />
+      <div className={room.table ? "playing-layout" : "room-grid"}>
+        {room.table ? <Match room={room} table={room.table} act={act} muted={muted} disabled={disabled} />
           : <Waiting room={room} act={act} disabled={disabled} />}
-        <Chat room={room} act={act} disabled={disabled} />
+        {!room.table && <Chat room={room} act={act} disabled={disabled} />}
       </div>
     </main> : restoring ? <main className="shell notice" role="status">Recuperando seu lugar na mesa…</main> :
       <Welcome key={code ?? ''} invite={code ?? ''} disabled={disabled || busy} enter={enter} />}

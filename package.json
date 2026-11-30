@@ -1,8 +1,10 @@
 {
-  "name": "truco-com-amigos",
+  "name": "truco-besties-3-pro-max",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "concurrently -k 'npm run dev:server' 'npm run dev:client'",
     "dev:server": "node --import tsx --watch server/src/index.ts",
@@ -15,8 +17,11 @@
     "test": "node --import tsx --test server/src/*.test.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
+    "lucide-react": "^1.84.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.5.0",

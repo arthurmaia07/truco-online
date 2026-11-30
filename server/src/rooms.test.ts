@@ -84,6 +84,35 @@ for (const size of [2, 4] as const) {
       assert(!wire.includes(session.token));
     }
 
+    assert.equal((await act(host, { type: 'chat', text: 'Texto durante partida' })).ok, false);
+    if (size === 2) {
+      assert.equal((await act(host, { type: 'emoji', emoji: '🔥' })).ok, false);
+      assert.deepEqual(host.view!.reactions, []);
+    } else {
+      const sender = players[1];
+      const senderSeat = sender.view!.seat;
+      const partner = players.find(peer => peer.view!.seat === (senderSeat + 2) % 4)!;
+      const opponents = players.filter(peer => peer !== sender && peer !== partner);
+      const opponentPackets: unknown[][] = [];
+      for (const peer of opponents) peer.socket.onAny((...args) => opponentPackets.push(args));
+      const raw = (action: unknown) => sender.socket.timeout(2000).emitWithAck('action', action as Action);
+      assert.equal((await raw({ type: 'emoji', emoji: 'um texto' })).ok, false);
+      assert.equal((await raw({ type: 'emoji', emoji: '🃏' })).ok, false);
+      assert.equal((await raw({ type: 'emoji', emoji: '🔥', recipient: opponents[0].view!.seat })).ok, false);
+      unwrap(await act(sender, { type: 'emoji', emoji: '🔥' }));
+      assert.equal((await act(sender, { type: 'emoji', emoji: '👍' })).ok, false);
+      await waitFor(() => partner.view?.reactions[0]?.emoji === '🔥');
+      assert.equal(sender.view!.reactions[0].emoji, '🔥');
+      await delay(1050);
+      unwrap(await act(sender, { type: 'emoji', emoji: '👍' }));
+      await waitFor(() => partner.view?.reactions.length === 2);
+      assert.deepEqual(opponentPackets, []);
+      for (const peer of opponents) {
+        assert.deepEqual(peer.view!.reactions, []);
+        peer.socket.offAny();
+      }
+    }
+
     const original = players[1].view!;
     players[1].socket.disconnect();
     await waitFor(() => host.view?.players.some(player => player.seat === original.seat && !player.online));
@@ -95,6 +124,8 @@ for (const size of [2, 4] as const) {
     await waitFor(() => reconnect.view?.table);
     assert.equal(reconnect.view!.seat, original.seat);
     assert.deepEqual(reconnect.view!.table!.hand, original.table!.hand);
+    assert.deepEqual(reconnect.view!.reactions, original.reactions);
+    if (size === 4) assert.equal((await act(reconnect, { type: 'emoji', emoji: '👍' })).ok, false);
 
     const find = (seat: number) => players.find(peer => peer.view?.seat === seat)!;
     const initial = host.view!.table!;
@@ -133,7 +164,7 @@ for (const size of [2, 4] as const) {
     assert.notEqual(host.view!.table!.winner, null);
     assert.equal(Math.max(...host.view!.table!.score), 12);
     for (const peer of players) unwrap(await act(peer, { type: 'rematch' }));
-    await waitFor(() => players.every(peer => peer.view?.table?.score.every(score => score === 0)));
+    await waitFor(() => players.every(peer => peer.view?.table?.score.every(score => score === 0) && peer.view.reactions.length === 0));
     unwrap(await act(players.at(-1)!, { type: 'leave' }));
     await waitFor(() => host.view?.table === null && host.view.players.length === size - 1);
   });
