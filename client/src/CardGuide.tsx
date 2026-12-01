@@ -3,12 +3,17 @@ import { manilha, manilhaCards, strongestRanks } from '../../shared/cards.js';
 import type { Card } from '../../shared/protocol.js';
 import { cardName, PlayingCard } from './Cards.js';
 
-export function CardGuide({ vira }: { vira: Card }) {
+export function CardGuide({ vira, compact = false }: { vira: Card; compact?: boolean }) {
   const rank = manilha(vira);
   const common = strongestRanks.filter(value => value !== rank);
   const manilhas = manilhaCards(vira);
-  return <details className="card-guide">
-    <summary><Layers3 size={17} /> Guia de cartas <strong>{rank}</strong></summary>
+  return <details className={compact ? "card-guide compact-guide" : "card-guide"}>
+    <summary>
+      <span className="guide-label"><Layers3 size={17} /> {compact ? 'Manilha' : 'Guia de cartas'} <strong>{rank}</strong></span>
+      {compact && <span className="guide-order" aria-label={`Ordem base da carta mais forte à mais fraca: ${strongestRanks.join(', ')}`}>
+        {strongestRanks.map(value => <span key={value} className={value === rank ? 'promoted' : ''}>{value}</span>)}
+      </span>}
+    </summary>
     <div className="guide-content">
       <h3>Manilhas · {rank}</h3>
       <div className="guide-manilhas">

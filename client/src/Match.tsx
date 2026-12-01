@@ -41,12 +41,14 @@ export function Match({ room, table, act, muted, disabled }: {
   }, [muted, playCount]);
 
   return <section className={impact ? "match match-impact" : "match"}>
-    <div className="match-header"><div className="scoreboard">
-      <span>Sua equipe <strong>{table.score[mine]}</strong></span>
-      <div><b>Mão {table.number}</b><small>Vale {table.stake} {table.stake === 1 ? 'ponto' : 'pontos'}</small></div>
-      <span><strong>{table.score[mine === 0 ? 1 : 0]}</strong> Adversários</span>
+    <div className="match-header">
+      <div className="scoreboard">
+        <span>Sua equipe <strong>{table.score[mine]}</strong></span>
+        <div><b>Mão {table.number}</b><small>Vale {table.stake} {table.stake === 1 ? 'ponto' : 'pontos'}</small></div>
+        <span><strong>{table.score[mine === 0 ? 1 : 0]}</strong> Adversários</span>
+      </div>
+      <CardGuide vira={table.vira} compact />
     </div>
-    <CardGuide vira={table.vira} /></div>
     <div className="game-table">
       <div className="table-surface">
         <div className="table-line" />
@@ -58,8 +60,11 @@ export function Match({ room, table, act, muted, disabled }: {
           <small>{player.seat === table.dealer ? 'Distribui · ' : ''}{table.counts[player.seat]} cartas</small>
         </div>)}
         <div className="table-center">
-          <div className="vira"><PlayingCard card={table.vira} /><small>Vira · {cardName(table.vira)}</small>
-            <small>Manilha · {manilha(table.vira)}</small></div>
+          <div className="vira">
+            <span className="sr-only">Vira: {cardName(table.vira)}</span>
+            <PlayingCard card={table.vira} />
+            <small>Vira · Manilha {manilha(table.vira)}</small>
+          </div>
           <div className="played">
             {plays.map(play => <div key={`${playCount - plays.length}-${play.seat}`} className="played-card">
               <span className="sr-only">{cardName(play.card)}</span><PlayingCard card={play.card} />
