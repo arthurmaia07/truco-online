@@ -152,10 +152,19 @@ for (const size of [2, 4] as const) {
       const turn = host.view!.table!.turn;
       const caller = hand === 1 ? find(turn) : opening;
       const responder = hand === 1 ? find((turn + 1) % size) : opponent;
-      unwrap(await act(caller, { type: 'bid' }));
-      unwrap(await act(responder, { type: 'answer', response: 'raise' }));
-      unwrap(await act(caller, { type: 'answer', response: 'raise' }));
-      unwrap(await act(responder, { type: 'answer', response: 'raise' }));
+      const requests = new Set<string>();
+      for (const [value, sender] of [[3, caller], [6, responder], [9, caller], [12, responder]] as const) {
+        unwrap(await act(sender, value === 3 ? { type: 'bid' } : { type: 'answer', response: 'raise' }));
+        await waitFor(() => players.every(peer => peer.view?.table?.bid?.value === value));
+        const bid = host.view!.table!.bid!;
+        assert.equal(bid.seat, sender.view!.seat);
+        assert(!requests.has(bid.id));
+        requests.add(bid.id);
+        for (const peer of players) {
+          assert.equal(peer.view!.table!.bid!.id, bid.id);
+          assert(peer.view!.table!.bid!.ageMs >= 0);
+        }
+      }
       unwrap(await act(caller, { type: 'answer', response: 'fold' }));
       const outcome = await waitFor(() => host.view?.table?.number === hand && host.view.table.result && host.view.table);
       assert.equal(outcome.result!.points, 9);

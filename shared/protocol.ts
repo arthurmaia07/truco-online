@@ -8,7 +8,13 @@ export const emojiInterval = 1000;
 
 export type Team = 0 | 1;
 export type Stake = 1 | 3 | 6 | 9 | 12;
-export type Bid = { by: Team; value: Exclude<Stake, 1> };
+export type Bid = {
+  id: string;
+  by: Team;
+  seat: number;
+  value: Exclude<Stake, 1>;
+  ageMs: number;
+};
 export type Play = { seat: number; card: Card | null };
 export type Round = { plays: Play[]; winner: Team | null };
 export type Message = { id: number; name: string; text: string };

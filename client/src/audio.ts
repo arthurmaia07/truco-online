@@ -9,7 +9,21 @@ export function unlockAudio() {
 
 export function playSound(kind: 'card' | 'bid' | 'deal' | 'end') {
   if (!context || context.state !== 'running') return;
-  const notes = { card: [160], bid: [330, 495], deal: [195, 220, 262], end: [262, 330, 392] }[kind];
+  if (kind === 'bid') {
+    const hit = context.createOscillator();
+    const volume = context.createGain();
+    const now = context.currentTime;
+    hit.type = 'triangle';
+    hit.frequency.setValueAtTime(145, now);
+    hit.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+    volume.gain.setValueAtTime(0.22, now);
+    volume.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    hit.connect(volume).connect(context.destination);
+    hit.start(now);
+    hit.stop(now + 0.26);
+    return;
+  }
+  const notes = { card: [160], deal: [195, 220, 262], end: [262, 330, 392] }[kind];
   const output = context;
   notes.forEach((frequency, index) => {
     const oscillator = output.createOscillator();

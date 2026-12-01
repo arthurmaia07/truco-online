@@ -1,5 +1,5 @@
 import { strength } from '../../shared/cards.js';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { otherTeam, ranks, suits, teamOf } from '../../shared/protocol.js';
 import type { Bid, Card, Play, Round, Stake, Table, Team } from '../../shared/protocol.js';
 
@@ -52,7 +52,7 @@ export class Game {
   rounds: Round[] = [];
   plays: Play[] = [];
   stake: Stake = 1;
-  bid: Bid | null = null;
+  bid: (Omit<Bid, 'ageMs'> & { startedAt: number }) | null = null;
   lastBid: Team | null = null;
   eleven: Team | null = null;
   iron = false;
@@ -114,7 +114,7 @@ export class Game {
   requestBid(seat: number) {
     const value = nextStake(this.stake);
     assertRule(value && this.canBid(seat), 'Você não pode aumentar a aposta agora.');
-    this.bid = { by: teamOf(seat), value };
+    this.openBid(seat, value);
   }
 
   answer(seat: number, response: 'accept' | 'raise' | 'fold') {
@@ -138,7 +138,11 @@ export class Game {
     }
     this.stake = bid.value;
     this.lastBid = bid.by;
-    if (response === 'raise' && increase) this.bid = { by: team, value: increase };
+    if (response === 'raise' && increase) this.openBid(seat, increase);
+  }
+
+  private openBid(seat: number, value: Bid['value']) {
+    this.bid = { id: randomUUID(), by: teamOf(seat), seat, value, startedAt: Date.now() };
   }
 
   private finish(winner: Team | null, points: number, reason: NonNullable<Table['result']>['reason']) {
@@ -151,11 +155,15 @@ export class Game {
   view(seat: number): Table {
     const partnerHand = this.size === 4 && this.eleven === teamOf(seat)
       ? this.hands[(seat + 2) % 4] : [];
+    const bid = this.bid && {
+      id: this.bid.id, by: this.bid.by, seat: this.bid.seat, value: this.bid.value,
+      ageMs: Math.max(0, Date.now() - this.bid.startedAt),
+    };
     return {
       number: this.number, score: this.score, dealer: this.dealer, turn: this.turn,
       vira: this.vira, hand: this.hands[seat].map(card => this.iron ? null : card),
       partnerHand, counts: this.hands.map(hand => hand.length), rounds: this.rounds,
-      plays: this.plays, stake: this.stake, bid: this.bid, eleven: this.eleven,
+      plays: this.plays, stake: this.stake, bid, eleven: this.eleven,
       iron: this.iron, canBid: this.canBid(seat), result: this.result, winner: this.winner,
     };
   }

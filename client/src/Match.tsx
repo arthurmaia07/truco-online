@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Trophy, Zap, Flag } from 'lucide-react';
+import { Trophy, Flag } from 'lucide-react';
+import { BidImpact, useBidImpact } from './BidImpact.js';
 import { Brand } from './Brand.js';
 import { CardGuide } from './CardGuide.js';
 import { PartnerEmojis, useEmojiNotifications } from './PartnerEmojis.js';
@@ -26,10 +27,9 @@ export function Match({ room, table, act, muted, disabled }: {
     const relative = (seat - room.seat + room.size) % room.size;
     return room.size === 2 ? ['south', 'north'][relative] : ['south', 'west', 'north', 'east'][relative];
   };
-  const bidValue = table.bid?.value;
-  useEffect(() => {
-    if (!muted && bidValue) playSound('bid');
-  }, [muted, bidValue]);
+  const impact = useBidImpact(table.bid, muted);
+  const bidder = (seat: number) => room.players.find(player => player.seat === seat)?.name ?? 'Jogador';
+  const waitingForImpact = Boolean(impact && impact.id === table.bid?.id);
   useEffect(() => {
     if (!muted && table.winner !== null) playSound('end');
   }, [muted, table.winner]);
@@ -40,7 +40,7 @@ export function Match({ room, table, act, muted, disabled }: {
     if (!muted && playCount) playSound('card');
   }, [muted, playCount]);
 
-  return <section className="match">
+  return <section className={impact ? "match match-impact" : "match"}>
     <div className="match-header"><div className="scoreboard">
       <span>Sua equipe <strong>{table.score[mine]}</strong></span>
       <div><b>Mão {table.number}</b><small>Vale {table.stake} {table.stake === 1 ? 'ponto' : 'pontos'}</small></div>
@@ -76,10 +76,10 @@ export function Match({ room, table, act, muted, disabled }: {
         </div>
       </div>
     </div>
-    {table.bid && <div key={table.bid.value} className="bid-banner" aria-hidden="true"><Zap size={25} /> {stakeNames[table.bid.value]}!</div>}
+    {impact && <BidImpact key={impact.id} bid={impact} player={bidder(impact.seat)} />}
     <div className="game-status" aria-live="polite">
       {paused ? 'Aguardando reconexão…' :
-        table.bid ? `${stakeNames[table.bid.value]}! ${mayAnswer ? 'Sua equipe decide.' : 'Aguardando adversários.'}` :
+        table.bid ? `${stakeNames[table.bid.value]} de ${bidder(table.bid.seat)}! ${mayAnswer ? 'Sua equipe decide.' : 'Aguardando adversários.'}` :
         table.eleven !== null ? `Mão de onze · ${mayAnswer ? 'Jogar ou correr?' : 'Aguardando adversários.'}` :
         table.result ? (table.result.winner === null ? 'Mão empatada' :
           `${table.result.winner === mine ? 'Sua equipe' : 'Equipe adversária'} +${table.result.points}${table.result.reason === 'recusa' ? ' · Recusa' : ''}`) :
@@ -101,14 +101,14 @@ export function Match({ room, table, act, muted, disabled }: {
           onClick={() => setSelection({ hand: table.number, index })}><PlayingCard card={card} /></button>)}
       </div>
       {room.size === 4 && <PartnerEmojis room={room} act={act} muted={emojisMuted} toggle={toggle} disabled={disabled} />}
-      <div className="game-controls">
+      <div className={`game-controls${mayAnswer && table.bid && !waitingForImpact && !paused ? ' bid-response' : ''}`}>
         {mayAnswer ? <>
-          <button className="primary" disabled={paused} onClick={() => act({ type: 'answer', response: 'accept' })}>
+          <button className="primary" disabled={paused || waitingForImpact} onClick={() => act({ type: 'answer', response: 'accept' })}>
             {table.eleven !== null ? 'Jogar' : 'Aceitar'}
           </button>
-          {table.bid && table.bid.value < 12 && <button disabled={paused}
+          {table.bid && table.bid.value < 12 && <button disabled={paused || waitingForImpact}
             onClick={() => act({ type: 'answer', response: 'raise' })}>{stakeNames[(table.bid.value + 3) as 6 | 9 | 12]}</button>}
-          <button disabled={paused} onClick={() => act({ type: 'answer', response: 'fold' })}>Correr</button>
+          <button disabled={paused || waitingForImpact} onClick={() => act({ type: 'answer', response: 'fold' })}>Correr</button>
         </> : <>
           <button className="primary" disabled={paused || !myTurn || selected === null}
             onClick={() => selected !== null && act({ type: 'play', index: selected, covered: false }, () => setSelection(null))}>Jogar carta</button>
