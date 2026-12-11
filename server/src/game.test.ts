@@ -91,14 +91,14 @@ test('mão de onze protege as cartas dos adversários e bloqueia aumentos', () =
 });
 
 
-test('o guia acompanha cada vira e apresenta as manilhas em ordem decrescente', () => {
+test('o guia acompanha cada vira e apresenta as manilhas em ordem crescente', () => {
   const game = new Game(2, makeDeck);
   for (const rank of ranks) {
     const nextRank = ranks[(ranks.indexOf(rank) + 1) % ranks.length];
     game.vira = { rank, suit: '♦' };
     const cards = manilhaCards(game.view(0).vira);
     assert.deepEqual(cards.map(card => card.rank), [nextRank, nextRank, nextRank, nextRank]);
-    assert.deepEqual(cards.map(card => card.suit), ['♣', '♥', '♠', '♦']);
-    assert.deepEqual(cards.map(card => strength(card, game.vira)), [13, 12, 11, 10]);
+    assert.deepEqual(cards.map(card => card.suit), ['♦', '♠', '♥', '♣']);
+    assert.deepEqual(cards.map(card => strength(card, game.vira)), [10, 11, 12, 13]);
   }
 });

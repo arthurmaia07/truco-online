@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ArrowLeft, BookOpen, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { strongestRanks, strength } from '../../shared/cards.js';
+import { strength } from '../../shared/cards.js';
+import { ranks } from '../../shared/protocol.js';
 import type { Card } from '../../shared/protocol.js';
 import { Brand } from './Brand.js';
 import { cardName, PlayingCard } from './Cards.js';
@@ -42,7 +43,7 @@ export function Tutorial() {
       <p>Truco Paulista em 1×1 ou 2×2. A primeira equipe a chegar a 12 pontos vence.</p></header>
     <section><h2>A mesa e as cartas</h2>
       <p>Em 2×2, parceiros sentam em lados opostos. Cada jogador recebe três cartas de um baralho de 40, sem 8, 9, 10 ou coringas. Quem distribui muda a cada mão, e o próximo lugar joga primeiro.</p>
-      <p>Ordem comum, da mais forte para a mais fraca: <strong>{strongestRanks.join(' › ')}</strong>. O valor seguinte ao da vira vira manilha, voltando do 3 ao 4. Toda manilha vence as comuns. Entre manilhas, a ordem é paus ♣, copas ♥, espadas ♠ e ouros ♦.</p>
+      <p>Ordem comum, da mais fraca para a mais forte: <strong>{ranks.join(' › ')}</strong>. O valor seguinte ao da vira vira manilha, voltando do 3 ao 4. Toda manilha vence as comuns. Entre manilhas, a ordem é ouros ♦, espadas ♠, copas ♥ e paus ♣.</p>
       <CardGuide vira={{ rank: '5', suit: '♦' }} />
     </section>
     <section><h2>Rodadas e empates</h2>
