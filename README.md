@@ -31,7 +31,11 @@ Os padrões locais funcionam sem arquivos de ambiente. Para personalizá-los, co
 
 ## Modo espectador
 
-Abra o link de uma sala ou informe seu código e clique em **Assistir à partida**. Até 30 espectadores por sala podem acompanhar partidas 1×1 e 2×2, inclusive com todas as vagas ocupadas. A mesa mostra o placar, as cartas abertas e os pedidos de aposta em tempo real. As mãos, as cartas cobertas e as conversas dos jogadores ficam privadas. Recarregar a aba retoma o modo espectador enquanto a sala existir.
+Abra o link de uma sala ou informe seu código e clique em **Assistir à partida**. Até 30 espectadores por sala podem acompanhar partidas 1×1 e 2×2, inclusive com todas as vagas ocupadas. A mesa mostra o placar, as cartas abertas, as mãos de todos os jogadores e os pedidos de aposta em tempo real. Quem tem o link também pode assistir em outra aba e ver as mãos. As cartas jogadas cobertas e as conversas continuam ocultas na visão de espectador. Recarregar a aba retoma o modo espectador enquanto a sala existir.
+
+### Chat privado durante a partida
+
+Em **Chat privado**, o espectador escolhe um jogador pelo nome e pode enviar uma dica mesmo durante a mão. O jogador encontra a conversa no mesmo painel e pode responder. Cada mensagem vai apenas ao jogador escolhido e ao espectador que iniciou aquela conversa. O chat aceita até 300 caracteres por mensagem. O histórico fica na aba e é descartado ao sair da sala, recarregar a página ou encerrar a partida.
 
 ## Tutorial, guia e emojis
 

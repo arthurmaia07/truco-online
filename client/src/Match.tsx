@@ -18,6 +18,7 @@ export function Match({ room, table, act, muted, disabled }: {
   const selected = selection?.hand === table.number ? selection.index : null;
   const playerRoom = 'seat' in room ? room : null;
   const privateTable = playerRoom?.table;
+  const spectatorHands = 'seat' in room ? undefined : room.table?.hands;
   const seat = playerRoom?.seat;
   const { muted: emojisMuted, toggle, visible } = useEmojiNotifications(playerRoom?.reactions ?? [], seat ?? 0);
   const mine = teamOf(seat ?? 0);
@@ -96,6 +97,21 @@ export function Match({ room, table, act, muted, disabled }: {
           `${!playerRoom ? teamLabel(table.result.winner) : table.result.winner === mine ? 'Sua equipe' : 'Equipe adversária'} +${table.result.points}${table.result.reason === 'recusa' ? ' · Recusa' : ''}`) :
         `${table.iron ? 'Mão de ferro · ' : ''}${myTurn ? 'Sua vez de jogar' : `Vez de ${room.players.find(player => player.seat === table.turn)?.name}`}`}
     </div>
+    {spectatorHands && <section className="spectator-hands" aria-label="Mãos dos jogadores">
+      {[...room.players].sort((a, b) => a.seat - b.seat).map(player => (
+        <div key={player.seat} className={`spectator-hand team-${teamOf(player.seat)}`}>
+          <h3>{player.name}</h3>
+          <div className="spectator-cards">
+            {spectatorHands[player.seat]?.map(card => (
+              <span key={card.rank + card.suit} role="img" aria-label={cardName(card)}>
+                <PlayingCard card={card} />
+              </span>
+            ))}
+            {!spectatorHands[player.seat]?.length && <small>Sem cartas</small>}
+          </div>
+        </div>
+      ))}
+    </section>}
     {privateTable && privateTable.partnerHand.length > 0 && <div className="partner-hand">Cartas do parceiro
       {privateTable.partnerHand.map(card => <span key={card.rank + card.suit} aria-label={cardName(card)}>{card.rank}{card.suit}</span>)}
     </div>}

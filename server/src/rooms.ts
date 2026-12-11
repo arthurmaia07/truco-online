@@ -1,17 +1,19 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
-import type { ClientEvents, Message, Reply, ServerEvents, Session } from '../../shared/protocol.js';
-import { emojiInterval, partnerEmojis, teamOf } from '../../shared/protocol.js';
+import type { ClientEvents, Message, PrivateMessage, Reply, ServerEvents, Session } from '../../shared/protocol.js';
+import { emojiInterval, partnerEmojis, privateMessageMaxLength, teamOf } from '../../shared/protocol.js';
 import type { PartnerReaction } from '../../shared/protocol.js';
 import { assertRule, Game } from './game.js';
 
 type Connection = Socket<ClientEvents, ServerEvents>;
 type Member = { token: string; name: string; seat: number; socket?: Connection; expiry?: NodeJS.Timeout; lastReaction?: number };
+type Spectator = { id: string; name: string; game?: Game; contacts: Set<Member> };
 type Room = {
   code: string;
   size: 2 | 4;
   members: Member[];
-  spectators: Set<Connection>;
+  spectators: Map<Connection, Spectator>;
+  nextSpectator: number;
   game?: Game;
   messages: Message[];
   reactions: [PartnerReaction[], PartnerReaction[]];
@@ -45,12 +47,19 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
   const rooms = new Map<string, Room>();
   let messageId = 0;
 
+  function sendPrivateMessage(member: Member, spectator: Spectator, socket: Connection,
+    from: PrivateMessage['from'], text: string) {
+    const message = { id: ++messageId, seat: member.seat, spectatorId: spectator.id, spectatorName: spectator.name, from, text };
+    member.socket?.emit('privateMessage', message);
+    socket.emit('privateMessage', message);
+  }
+
   function roster(room: Room) {
     return room.members.map(({ name, seat, socket }) => ({ name, seat, online: Boolean(socket) }));
   }
 
   function spectatorView(room: Room) {
-    return { code: room.code, size: room.size, players: roster(room), table: room.game?.publicView() ?? null };
+    return { code: room.code, size: room.size, players: roster(room), table: room.game?.spectatorView() ?? null };
   }
 
   function publish(room: Room, team?: 0 | 1) {
@@ -66,7 +75,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
     }
     if (team === undefined && room.spectators.size) {
       const view = spectatorView(room);
-      for (const spectator of room.spectators) spectator.emit('spectating', view);
+      for (const spectator of room.spectators.keys()) spectator.emit('spectating', view);
     }
   }
 
@@ -75,7 +84,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
     clearTimeout(room.expires);
     for (const member of room.members) clearTimeout(member.expiry);
     rooms.delete(room.code);
-    for (const spectator of room.spectators) spectator.emit('spectatorClosed');
+    for (const spectator of room.spectators.keys()) spectator.emit('spectatorClosed');
     room.spectators.clear();
   }
 
@@ -142,7 +151,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
       assertRule(size === 2 || size === 4, 'Modalidade inválida.');
       let code: string;
       do code = String(randomInt(100000, 1000000)); while (rooms.has(code));
-      const room: Room = { code, size, members: [], spectators: new Set(), messages: [], reactions: [[], []], rematch: new Set() };
+      const room: Room = { code, size, members: [], spectators: new Map(), nextSpectator: 0, messages: [], reactions: [[], []], rematch: new Set() };
       rooms.set(code, room);
       return add(room, nickname);
     }));
@@ -163,9 +172,13 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
       const room = typeof code === 'string' && /^\d{6}$/.test(code) ? rooms.get(code) : undefined;
       assertRule(room, 'Sala não encontrada.');
       assertRule(room.spectators.has(socket) || room.spectators.size < 30, 'A sala atingiu o limite de espectadores.');
-      stopWatching();
+      if (watching !== room.code) stopWatching();
       watching = room.code;
-      room.spectators.add(socket);
+      if (!room.spectators.has(socket)) {
+        room.spectators.set(socket, {
+          id: randomUUID(), name: `Espectador ${++room.nextSpectator}`, contacts: new Set(),
+        });
+      }
       socket.emit('spectating', spectatorView(room));
       return undefined;
     }));
@@ -177,6 +190,34 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
       const member = room?.members.find(player => player.token === token);
       assertRule(room && member, 'Sessão expirada ou sala encerrada.');
       return attach(room, member);
+    }));
+
+    socket.on('privateMessage', (input, ack) => respond(ack, () => {
+      limit();
+      const room = watching ? rooms.get(watching) : active?.room;
+      const game = room?.game;
+      assertRule(room && game && game.winner === null, 'O chat privado está disponível durante a partida.');
+      const { seat, spectatorId, text } = record(input);
+      const message = clean(text, privateMessageMaxLength, 'Mensagem');
+      const sender = room.spectators.get(socket);
+      if (sender) {
+        const recipient = room.members.find(member => member.seat === seat);
+        assertRule(recipient?.socket, 'O jogador está desconectado ou não faz parte da mesa.');
+        if (sender.game !== game) {
+          sender.game = game;
+          sender.contacts.clear();
+        }
+        sender.contacts.add(recipient);
+        sendPrivateMessage(recipient, sender, socket, 'spectator', message);
+      } else {
+        const member = active?.member;
+        assertRule(member?.socket === socket, 'Entre na mesa para responder.');
+        const recipient = [...room.spectators].find(([, spectator]) => spectator.id === spectatorId
+          && spectator.game === game && spectator.contacts.has(member));
+        assertRule(recipient, 'Espectador desconectado ou conversa indisponível.');
+        sendPrivateMessage(member, recipient[1], recipient[0], 'player', message);
+      }
+      return undefined;
     }));
 
     socket.on('action', (input, ack) => respond(ack, () => {

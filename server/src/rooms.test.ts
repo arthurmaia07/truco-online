@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { io, type Socket } from 'socket.io-client';
-import type { Action, ClientEvents, Reply, RoomView, ServerEvents, Session, SpectatorView } from '../../shared/protocol.js';
+import type { Action, ClientEvents, PrivateMessage, PrivateMessageInput, Reply, RoomView, ServerEvents, Session, SpectatorView } from '../../shared/protocol.js';
 import { createTrucoServer } from './index.js';
 
 type Client = Socket<ServerEvents, ClientEvents>;
-type Peer = { socket: Client; view?: RoomView; spectating?: SpectatorView };
+type Peer = { socket: Client; view?: RoomView; spectating?: SpectatorView; privateMessages: PrivateMessage[] };
 
 async function waitFor<T>(read: () => T | undefined | false) {
   const deadline = Date.now() + 3000;
@@ -41,10 +41,11 @@ for (const size of [2, 4] as const) {
 
     async function connect() {
       const socket: Client = io(url, { transports: ['websocket'], forceNew: true });
-      const peer: Peer = { socket };
+      const peer: Peer = { socket, privateMessages: [] };
       clients.push(peer);
       socket.on('room', view => { peer.view = view; });
       socket.on('spectating', view => { peer.spectating = view; });
+      socket.on('privateMessage', message => { peer.privateMessages.push(message); });
       await once(socket, 'connect');
       return peer;
     }
@@ -55,10 +56,12 @@ for (const size of [2, 4] as const) {
     assert.match(session.code, /^\d{6}$/);
     assert.equal((await act(host, { type: 'start' })).ok, false);
     const watch = (peer: Peer) => peer.socket.timeout(2000).emitWithAck('watch', { code: session.code });
+    const whisper = (peer: Peer, input: PrivateMessageInput) => peer.socket.timeout(2000).emitWithAck('privateMessage', input);
     let spectator = await connect();
     unwrap(await watch(spectator));
     await waitFor(() => spectator.spectating?.table === null);
     assert.equal(spectator.spectating!.players.length, 1);
+    assert.equal((await whisper(spectator, { seat: 0, text: 'Antes da partida' })).ok, false);
     assert.equal((await watch(host)).ok, false);
     const players = [host];
     const sessions: Session[] = [session];
@@ -97,7 +100,11 @@ for (const size of [2, 4] as const) {
 
     const dealt = players.flatMap(peer => peer.view!.table!.hand);
     assert.equal(new Set(dealt.map(card => JSON.stringify(card))).size, size * 3);
-    for (const card of dealt) assert(!JSON.stringify(publicView).includes(JSON.stringify(card)));
+    for (const peer of players) {
+      const view = peer.view!;
+      assert.deepEqual(publicView.table!.hands[view.seat], view.table!.hand);
+      assert(!('hands' in view.table!));
+    }
     for (const peer of players) {
       const view = peer.view!;
       assert.equal(view.table!.partnerHand.length, 0);
@@ -109,6 +116,32 @@ for (const size of [2, 4] as const) {
       }
       assert(!wire.includes(session.token));
     }
+
+    const otherSpectator = await connect();
+    unwrap(await watch(otherSpectator));
+    const outsider = await connect();
+    assert.equal((await whisper(outsider, { seat: host.view!.seat, text: 'De fora da sala' })).ok, false);
+    assert.equal((await whisper(spectator, { seat: size, text: 'Lugar inválido' })).ok, false);
+    assert.equal((await whisper(spectator, { seat: host.view!.seat, text: ' '.repeat(3) })).ok, false);
+    assert.equal((await whisper(spectator, { seat: host.view!.seat, text: 'a'.repeat(301) })).ok, false);
+    unwrap(await whisper(spectator, { seat: host.view!.seat, text: 'Guarde a manilha.' }));
+    const firstMessage = await waitFor(() => host.privateMessages[0]);
+    await waitFor(() => spectator.privateMessages[0]);
+    assert.deepEqual(spectator.privateMessages[0], firstMessage);
+    assert.equal(firstMessage.from, 'spectator');
+    const { spectatorId } = firstMessage;
+    assert.equal((await whisper(players[1], { spectatorId, text: 'Tentando responder à conversa de outro jogador' })).ok, false);
+    unwrap(await whisper(host, { spectatorId, text: 'Entendi, valeu!' }));
+    await waitFor(() => spectator.privateMessages[1]);
+    assert.equal(spectator.privateMessages[1].text, 'Entendi, valeu!');
+    assert.equal(spectator.privateMessages[1].from, 'player');
+    assert.deepEqual(otherSpectator.privateMessages, []);
+    assert(players.slice(1).every(peer => peer.privateMessages.length === 0));
+    assert(!JSON.stringify(host.view).includes(firstMessage.text));
+    assert(!JSON.stringify(spectator.spectating).includes(firstMessage.text));
+    unwrap(await whisper(spectator, { seat: players[1].view!.seat, text: 'Conversa separada.' }));
+    await waitFor(() => players[1].privateMessages[0]);
+    assert.equal(host.privateMessages.length, 2);
 
     assert.equal((await act(host, { type: 'chat', text: 'Texto durante partida' })).ok, false);
     if (size === 2) {
@@ -178,6 +211,7 @@ for (const size of [2, 4] as const) {
         const watchedTable = await waitFor(() => spectator.spectating?.table?.plays.length === 1 && spectator.spectating.table);
         assert.equal(watchedTable.rounds[0].plays.length, size);
         assert.equal(watchedTable.plays[0].card, null);
+        assert.equal(watchedTable.hands[state.turn].length, 1);
         assert(!JSON.stringify(watchedTable).includes(JSON.stringify(hidden)));
       }
 
@@ -213,6 +247,7 @@ for (const size of [2, 4] as const) {
     await waitFor(() => spectator.spectating?.table === null);
 
     unwrap(await act(spectator, { type: 'leave' }));
+    assert.equal((await whisper(spectator, { seat: host.view!.seat, text: 'Depois de sair' })).ok, false);
     const nextSpectator = await connect();
     unwrap(await watch(nextSpectator));
     const closed = once(nextSpectator.socket, 'spectatorClosed');

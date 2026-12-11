@@ -18,6 +18,16 @@ export type Bid = {
 export type Play = { seat: number; card: Card | null };
 export type Round = { plays: Play[]; winner: Team | null };
 export type Message = { id: number; name: string; text: string };
+export const privateMessageMaxLength = 300;
+export type PrivateMessageInput = { seat: number; text: string } | { spectatorId: string; text: string };
+export type PrivateMessage = {
+  id: number;
+  seat: number;
+  spectatorId: string;
+  spectatorName: string;
+  from: 'player' | 'spectator';
+  text: string;
+};
 export type Player = { name: string; seat: number; online: boolean };
 export type PublicTable = {
   number: number;
@@ -36,11 +46,12 @@ export type PublicTable = {
   winner: Team | null;
 };
 export type Table = PublicTable & { hand: (Card | null)[]; partnerHand: Card[]; canBid: boolean };
+export type SpectatorTable = PublicTable & { hands: Card[][] };
 export type SpectatorView = {
   code: string;
   size: 2 | 4;
   players: Player[];
-  table: PublicTable | null;
+  table: SpectatorTable | null;
 };
 export type RoomView = {
   code: string;
@@ -67,12 +78,14 @@ export interface ClientEvents {
   join: (input: { code: string; name: string }, ack: (reply: Reply<Session>) => void) => void;
   watch: (input: { code: string }, ack: (reply: Reply) => void) => void;
   resume: (input: Session, ack: (reply: Reply<Session>) => void) => void;
+  privateMessage: (input: PrivateMessageInput, ack: (reply: Reply) => void) => void;
   action: (action: Action, ack: (reply: Reply) => void) => void;
 }
 export interface ServerEvents {
   room: (room: RoomView) => void;
   spectating: (room: SpectatorView) => void;
   spectatorClosed: () => void;
+  privateMessage: (message: PrivateMessage) => void;
 }
 export const teamOf = (seat: number): Team => seat % 2 === 0 ? 0 : 1;
 export const otherTeam = (team: Team): Team => team === 0 ? 1 : 0;

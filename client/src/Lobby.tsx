@@ -75,6 +75,7 @@ export function Waiting({ room, act, disabled }: { room: RoomView; act: (action:
   return <section className="panel waiting">
     <div className="eyebrow">MESA {room.size === 2 ? '1 × 1' : '2 × 2'}</div>
     <h1>Sala de espera</h1>
+    <p>Quem assistir pelo link da sala poderá ver as mãos dos jogadores.</p>
     <p>{room.players.filter(player => player.online).length} de {room.size} conectados</p>
     <div className="teams">
       {([0, 1] as const).map(team => <section key={team} className={`team-${team}`}>

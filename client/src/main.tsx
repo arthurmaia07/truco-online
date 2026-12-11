@@ -11,6 +11,7 @@ import '@fontsource/space-grotesk/latin-700.css';
 import type { Action, RoomView } from '../../shared/protocol.js';
 import { unlockAudio } from './audio.js';
 import { Waiting, Welcome } from './Lobby.js';
+import { PrivateChat } from './PrivateChat.js';
 import { Match } from './Match.js';
 import { useRoom } from './useRoom.js';
 import './style.css';
@@ -38,7 +39,7 @@ function App() {
   const { code } = useParams();
   const navigate = useNavigate();
   const tutorial = useLocation().hash === '#como-jogar';
-  const { room: playerRoom, spectating, online, restoring, error, busy, enter, watch, act } = useRoom();
+  const { room: playerRoom, spectating, online, restoring, error, busy, enter, watch, act, privateMessages, sendPrivate } = useRoom();
   const room = playerRoom ?? spectating;
   const [muted, setMuted] = useState(() => localStorage.getItem('truco-muted') === 'true');
   const [copyStatus, setCopyStatus] = useState('');
@@ -97,6 +98,9 @@ function App() {
             </section>}
         {!room.table && playerRoom && <Chat room={playerRoom} act={act} disabled={disabled} />}
       </div>
+      {room.table && room.table.winner === null && <PrivateChat key={room.code}
+        watching={Boolean(spectating)} players={room.players} messages={privateMessages}
+        disabled={disabled} send={sendPrivate} />}
     </main> : restoring ? <main className="shell notice" role="status">Recuperando seu lugar na mesa…</main> :
       <Welcome key={code ?? ''} invite={code ?? ''} disabled={disabled || busy} enter={enter} watch={watch} />}
   </div>;

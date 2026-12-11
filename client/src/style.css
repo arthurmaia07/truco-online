@@ -126,6 +126,15 @@ legend { margin-bottom: .5rem; }
 .avatar i { position: absolute; right: -.12rem; bottom: -.1rem; border: 1px solid #161b2e; }
 .chat { padding: 1rem; }
 .chat form { display: flex; gap: .4rem; }
+.private-chat { margin: 1rem auto 0; max-width: 850px; }
+.private-chat summary { cursor: pointer; display: flex; align-items: center; gap: .5rem; padding: .75rem; font-weight: 700; }
+.private-chat summary span { color: var(--accent-text); margin-left: auto; }
+.private-chat-body { padding: 0 .75rem .75rem; }
+.private-chat-body label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.private-chat-body select { max-width: 100%; color: inherit; padding: .4rem; background: var(--surface); border-radius: .45rem; }
+.private-chat-body form { display: flex; gap: .4rem; }
+.private-chat-log { min-height: 3rem; max-height: 12rem; overflow: auto; overflow-wrap: anywhere; margin-block: .5rem; }
+.private-chat-log strong { color: var(--accent-text); }
 .messages { margin-block: .7rem; max-height: 280px; min-height: 5rem; overflow: auto; overflow-wrap: anywhere; color: var(--muted); }
 .messages p { margin: .35rem 0; }
 .messages strong { color: var(--accent-text); }
@@ -185,6 +194,34 @@ legend { margin-bottom: .5rem; }
 .round-markers span { background: #0e3126; border-radius: 50%; min-width: 1.25rem; text-align: center; color: #e1eadf; }
 .game-status, .partner-hand { text-align: center; padding-block: .65rem; }
 .game-status { color: var(--accent-text); font-weight: 700; }
+.spectator-hands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: .5rem;
+}
+.spectator-hand {
+  min-width: 0;
+  padding: .55rem .35rem;
+  text-align: center;
+  background: var(--table);
+  border: 1px solid var(--edge);
+  border-radius: .65rem;
+}
+.spectator-hand h3 {
+  color: var(--team);
+  overflow-wrap: anywhere;
+  margin-bottom: .4rem;
+}
+.spectator-cards {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .3rem;
+  min-height: 46px;
+}
+.spectator-cards > span { flex: 0 1 48px; min-width: 0; }
+.spectator-cards .playing-card { width: 100%; font-size: .82rem; }
+.spectator-cards small { color: var(--muted); }
 .partner-hand span { margin-inline: .35rem; }
 .hand, .game-controls { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
 .hand { gap: clamp(.55rem, 1.75vw, 1rem); min-height: 75px; align-items: end; }

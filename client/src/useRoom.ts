@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Action, Reply, RoomView, Session, SpectatorView } from '../../shared/protocol.js';
+import type { Action, PrivateMessage, PrivateMessageInput, Reply, RoomView, Session, SpectatorView } from '../../shared/protocol.js';
 import { readSession, saveSession, socket } from './connection.js';
 
 const watchKey = 'truco-spectator-room';
@@ -10,17 +10,24 @@ export function useRoom() {
   const [online, setOnline] = useState(socket.connected);
   const [restoring, setRestoring] = useState(() => Boolean(readSession() || sessionStorage.getItem(watchKey)));
   const [error, setError] = useState('');
+  const [privateMessages, setPrivateMessages] = useState<PrivateMessage[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const onRoom = (view: RoomView) => setRoom(view);
+    const onRoom = (view: RoomView) => {
+      setRoom(view);
+      if (!view.table || view.table.winner !== null) setPrivateMessages([]);
+    };
+    const onPrivateMessage = (message: PrivateMessage) => setPrivateMessages(previous => [...previous, message].slice(-120));
     const onSpectating = (view: SpectatorView) => {
       sessionStorage.setItem(watchKey, view.code);
       setSpectating(view);
+      if (!view.table || view.table.winner !== null) setPrivateMessages([]);
     };
     const onSpectatorClosed = () => {
       sessionStorage.removeItem(watchKey);
       setSpectating(null);
+      setPrivateMessages([]);
       setError('A sala que você estava assistindo foi encerrada.');
     };
     const onConnect = () => {
@@ -54,9 +61,11 @@ export function useRoom() {
       });
     };
     const onDisconnect = () => setOnline(false);
+    socket.on('privateMessage', onPrivateMessage);
     socket.on('spectating', onSpectating).on('spectatorClosed', onSpectatorClosed).on('room', onRoom).on('connect', onConnect).on('disconnect', onDisconnect);
     if (socket.connected) onConnect();
     return () => {
+      socket.off('privateMessage', onPrivateMessage);
       socket.off('spectating', onSpectating).off('spectatorClosed', onSpectatorClosed).off('room', onRoom).off('connect', onConnect).off('disconnect', onDisconnect);
     };
   }, []);
@@ -98,11 +107,18 @@ export function useRoom() {
           sessionStorage.removeItem(watchKey);
           setRoom(null);
           setSpectating(null);
+          setPrivateMessages([]);
         }
         done?.();
       }
     });
   }
 
-  return { room, spectating, online, restoring, error, busy, enter, watch, act };
+  async function sendPrivate(input: PrivateMessageInput) {
+    if (!socket.connected || restoring) throw new Error('Aguarde a reconexão.');
+    const reply = await socket.timeout(5000).emitWithAck('privateMessage', input);
+    if (!reply.ok) throw new Error(reply.error);
+  }
+
+  return { room, spectating, online, restoring, error, busy, enter, watch, act, privateMessages, sendPrivate };
 }

@@ -1,7 +1,7 @@
 import { strength } from '../../shared/cards.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { otherTeam, ranks, suits, teamOf } from '../../shared/protocol.js';
-import type { Bid, Card, PublicTable, Play, Round, Stake, Table, Team } from '../../shared/protocol.js';
+import type { Bid, Card, PublicTable, Play, Round, SpectatorTable, Stake, Table, Team } from '../../shared/protocol.js';
 
 export function assertRule(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -163,6 +163,10 @@ export class Game {
       plays: this.plays, stake: this.stake, bid, eleven: this.eleven,
       iron: this.iron, result: this.result, winner: this.winner,
     };
+  }
+
+  spectatorView(): SpectatorTable {
+    return { ...this.publicView(), hands: this.hands };
   }
 
   view(seat: number): Table {
