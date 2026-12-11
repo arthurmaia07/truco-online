@@ -29,6 +29,10 @@ Os padrões locais funcionam sem arquivos de ambiente. Para personalizá-los, co
 | `CLIENT_ORIGINS` | Servidor | `http://localhost:5173`. Aceita várias origens exatas separadas por vírgulas, incluindo protocolo e porta quando aplicável. |
 | `VITE_SERVER_URL` | Cliente, durante o build | `http://localhost:3001`. Em produção, use o endereço HTTPS público do backend. |
 
+## Modo espectador
+
+Abra o link de uma sala ou informe seu código e clique em **Assistir à partida**. Até 30 espectadores por sala podem acompanhar partidas 1×1 e 2×2, inclusive com todas as vagas ocupadas. A mesa mostra o placar, as cartas abertas e os pedidos de aposta em tempo real. As mãos, as cartas cobertas e as conversas dos jogadores ficam privadas. Recarregar a aba retoma o modo espectador enquanto a sala existir.
+
 ## Tutorial, guia e emojis
 
 - **Como jogar** abre o tutorial com exemplos interativos de manilhas, força e empate. O tutorial e o guia usam a mesma hierarquia do servidor.

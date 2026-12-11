@@ -38,7 +38,8 @@ function App() {
   const { code } = useParams();
   const navigate = useNavigate();
   const tutorial = useLocation().hash === '#como-jogar';
-  const { room, online, restoring, error, busy, enter, act } = useRoom();
+  const { room: playerRoom, spectating, online, restoring, error, busy, enter, watch, act } = useRoom();
+  const room = playerRoom ?? spectating;
   const [muted, setMuted] = useState(() => localStorage.getItem('truco-muted') === 'true');
   const [copyStatus, setCopyStatus] = useState('');
 
@@ -73,12 +74,12 @@ function App() {
     {error && <p className="notice shell" role="alert">{error}</p>}
     {tutorial ? <Tutorial /> : room ? <main className="shell room">
       <div className="room-bar">
-        <span>Sala <strong>{room.code}</strong></span>
+        <span>Sala <strong>{room.code}</strong>{spectating && <small className="ml-2">Modo espectador</small>}</span>
         <div>
           <button onClick={() => void copy(room.code, 'Código')}><Copy size={16} /> Copiar código</button>
           <button onClick={() => void copy(new URL('/sala/' + room.code, location.origin).href, 'Link')}><Link2 size={17} /> Copiar link</button>
           <button disabled={disabled} onClick={() => {
-            if (!room.table || window.confirm('Sair agora encerra a partida. Deseja sair?')) {
+            if (spectating || !room.table || window.confirm('Sair agora encerra a partida. Deseja sair?')) {
               act({ type: 'leave' }, () => {
                 setCopyStatus('');
                 navigate('/');
@@ -90,11 +91,14 @@ function App() {
       {copyStatus && <p className="copy-status" role="status">{copyStatus}</p>}
       <div className={room.table ? "playing-layout" : "room-grid"}>
         {room.table ? <Match room={room} table={room.table} act={act} muted={muted} disabled={disabled} />
-          : <Waiting room={room} act={act} disabled={disabled} />}
-        {!room.table && <Chat room={room} act={act} disabled={disabled} />}
+          : playerRoom ? <Waiting room={playerRoom} act={act} disabled={disabled} />
+            : <section className="panel waiting"><h1>Aguardando a partida</h1>
+              <p>{room.players.filter(player => player.online).length} de {room.size} jogadores conectados.</p>
+            </section>}
+        {!room.table && playerRoom && <Chat room={playerRoom} act={act} disabled={disabled} />}
       </div>
     </main> : restoring ? <main className="shell notice" role="status">Recuperando seu lugar na mesa…</main> :
-      <Welcome key={code ?? ''} invite={code ?? ''} disabled={disabled || busy} enter={enter} />}
+      <Welcome key={code ?? ''} invite={code ?? ''} disabled={disabled || busy} enter={enter} watch={watch} />}
   </div>;
 }
 

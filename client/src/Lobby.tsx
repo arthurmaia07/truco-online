@@ -1,4 +1,4 @@
-import { BookOpen, TriangleAlert } from 'lucide-react';
+import { BookOpen, Eye, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Brand } from './Brand.js';
 import { useState } from 'react';
@@ -8,7 +8,7 @@ import { PlayingCard } from './Cards.js';
 
 type Enter = (name: string, choice: { code: string } | { size: 2 | 4 }) => void;
 
-export function Welcome({ invite, disabled, enter }: { invite: string; disabled: boolean; enter: Enter }) {
+export function Welcome({ invite, disabled, enter, watch }: { invite: string; disabled: boolean; enter: Enter; watch: (code: string) => void }) {
   const [mode, setMode] = useState<'create' | 'join'>(invite ? 'join' : 'create');
   const [name, setName] = useState('');
   const [code, setCode] = useState(invite);
@@ -58,6 +58,8 @@ export function Welcome({ invite, disabled, enter }: { invite: string; disabled:
           {mode === 'create' ? 'Criar sala privada' : 'Entrar na sala'}
         </button>
       </form>
+      {mode === 'join' && <button type="button" className="w-full mt-2" disabled={disabled || !/^\d{6}$/.test(code)}
+        onClick={() => watch(code)}><Eye size={17} className="inline mr-1" /> Assistir à partida</button>}
       <Link className="tutorial-link" to="/#como-jogar"><BookOpen size={18} /> Como jogar</Link>
     </section>
   </main>;

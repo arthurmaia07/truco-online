@@ -11,6 +11,7 @@ type Room = {
   code: string;
   size: 2 | 4;
   members: Member[];
+  spectators: Set<Connection>;
   game?: Game;
   messages: Message[];
   reactions: [PartnerReaction[], PartnerReaction[]];
@@ -44,8 +45,16 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
   const rooms = new Map<string, Room>();
   let messageId = 0;
 
+  function roster(room: Room) {
+    return room.members.map(({ name, seat, socket }) => ({ name, seat, online: Boolean(socket) }));
+  }
+
+  function spectatorView(room: Room) {
+    return { code: room.code, size: room.size, players: roster(room), table: room.game?.publicView() ?? null };
+  }
+
   function publish(room: Room, team?: 0 | 1) {
-    const players = room.members.map(({ name, seat, socket }) => ({ name, seat, online: Boolean(socket) }));
+    const players = roster(room);
     for (const member of room.members) {
       if (team !== undefined && teamOf(member.seat) !== team) continue;
       member.socket?.emit('room', {
@@ -55,6 +64,10 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
         rematch: [...room.rematch].map(player => player.seat),
       });
     }
+    if (team === undefined && room.spectators.size) {
+      const view = spectatorView(room);
+      for (const spectator of room.spectators) spectator.emit('spectating', view);
+    }
   }
 
   function discard(room: Room) {
@@ -62,6 +75,8 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
     clearTimeout(room.expires);
     for (const member of room.members) clearTimeout(member.expiry);
     rooms.delete(room.code);
+    for (const spectator of room.spectators) spectator.emit('spectatorClosed');
+    room.spectators.clear();
   }
 
   function advance(room: Room) {
@@ -78,6 +93,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
 
   io.on('connection', socket => {
     let active: { room: Room; member: Member } | undefined;
+    let watching: string | undefined;
     let attempts = 0;
     let windowStart = Date.now();
 
@@ -89,8 +105,14 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
       assertRule(++attempts <= 60, 'Muitas ações. Aguarde alguns segundos.');
     }
 
+    function stopWatching() {
+      if (watching) rooms.get(watching)?.spectators.delete(socket);
+      watching = undefined;
+    }
+
     function attach(room: Room, member: Member): Session {
       assertRule(!active || (active.room === room && active.member === member), 'Saia da sala atual primeiro.');
+      stopWatching();
       const previous = member.socket;
       clearTimeout(member.expiry);
       member.socket = socket;
@@ -120,7 +142,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
       assertRule(size === 2 || size === 4, 'Modalidade inválida.');
       let code: string;
       do code = String(randomInt(100000, 1000000)); while (rooms.has(code));
-      const room: Room = { code, size, members: [], messages: [], reactions: [[], []], rematch: new Set() };
+      const room: Room = { code, size, members: [], spectators: new Set(), messages: [], reactions: [[], []], rematch: new Set() };
       rooms.set(code, room);
       return add(room, nickname);
     }));
@@ -134,6 +156,20 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
       return add(room, clean(name, 24, 'Apelido'));
     }));
 
+    socket.on('watch', (input, ack) => respond(ack, () => {
+      limit();
+      assertRule(!active, 'Saia da mesa como jogador antes de assistir.');
+      const { code } = record(input);
+      const room = typeof code === 'string' && /^\d{6}$/.test(code) ? rooms.get(code) : undefined;
+      assertRule(room, 'Sala não encontrada.');
+      assertRule(room.spectators.has(socket) || room.spectators.size < 30, 'A sala atingiu o limite de espectadores.');
+      stopWatching();
+      watching = room.code;
+      room.spectators.add(socket);
+      socket.emit('spectating', spectatorView(room));
+      return undefined;
+    }));
+
     socket.on('resume', (input, ack) => respond(ack, () => {
       limit();
       const { code, token } = record(input);
@@ -145,9 +181,14 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
 
     socket.on('action', (input, ack) => respond(ack, () => {
       limit();
+      const action = record(input);
+      if (watching) {
+        assertRule(action.type === 'leave', 'Espectadores só podem assistir à partida.');
+        stopWatching();
+        return undefined;
+      }
       assertRule(active && active.member.socket === socket, 'Entre em uma sala primeiro.');
       const { room, member } = active;
-      const action = record(input);
       const game = room.game;
       switch (action.type) {
         case 'leave':
@@ -233,6 +274,7 @@ export function registerRooms(io: Server<ClientEvents, ServerEvents>, handDelay 
     }));
 
     socket.on('disconnect', () => {
+      stopWatching();
       if (!active || active.member.socket !== socket) return;
       const { room, member } = active;
       member.socket = undefined;

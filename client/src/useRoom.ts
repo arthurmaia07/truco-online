@@ -1,20 +1,46 @@
 import { useEffect, useState } from 'react';
-import type { Action, Reply, RoomView, Session } from '../../shared/protocol.js';
+import type { Action, Reply, RoomView, Session, SpectatorView } from '../../shared/protocol.js';
 import { readSession, saveSession, socket } from './connection.js';
+
+const watchKey = 'truco-spectator-room';
 
 export function useRoom() {
   const [room, setRoom] = useState<RoomView | null>(null);
+  const [spectating, setSpectating] = useState<SpectatorView | null>(null);
   const [online, setOnline] = useState(socket.connected);
-  const [restoring, setRestoring] = useState(() => Boolean(readSession()));
+  const [restoring, setRestoring] = useState(() => Boolean(readSession() || sessionStorage.getItem(watchKey)));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const onRoom = (view: RoomView) => setRoom(view);
+    const onSpectating = (view: SpectatorView) => {
+      sessionStorage.setItem(watchKey, view.code);
+      setSpectating(view);
+    };
+    const onSpectatorClosed = () => {
+      sessionStorage.removeItem(watchKey);
+      setSpectating(null);
+      setError('A sala que você estava assistindo foi encerrada.');
+    };
     const onConnect = () => {
       setOnline(true);
       const session = readSession();
-      if (!session) return;
+      if (!session) {
+        const code = sessionStorage.getItem(watchKey);
+        if (!code) return;
+        setRestoring(true);
+        socket.timeout(5000).emit('watch', { code }, (timeout, reply) => {
+          setRestoring(false);
+          if (timeout) setError('O servidor demorou a responder. Atualize a página para tentar novamente.');
+          else if (!reply.ok) {
+            sessionStorage.removeItem(watchKey);
+            setSpectating(null);
+            setError(reply.error);
+          }
+        });
+        return;
+      }
       setRestoring(true);
       socket.timeout(5000).emit('resume', session, (timeout, reply) => {
         setRestoring(false);
@@ -28,10 +54,10 @@ export function useRoom() {
       });
     };
     const onDisconnect = () => setOnline(false);
-    socket.on('room', onRoom).on('connect', onConnect).on('disconnect', onDisconnect);
+    socket.on('spectating', onSpectating).on('spectatorClosed', onSpectatorClosed).on('room', onRoom).on('connect', onConnect).on('disconnect', onDisconnect);
     if (socket.connected) onConnect();
     return () => {
-      socket.off('room', onRoom).off('connect', onConnect).off('disconnect', onDisconnect);
+      socket.off('spectating', onSpectating).off('spectatorClosed', onSpectatorClosed).off('room', onRoom).off('connect', onConnect).off('disconnect', onDisconnect);
     };
   }, []);
 
@@ -49,6 +75,17 @@ export function useRoom() {
     else socket.timeout(5000).emit('create', { name, size: choice.size }, done);
   }
 
+  function watch(code: string) {
+    if (!socket.connected || busy) return;
+    setBusy(true);
+    setError('');
+    socket.timeout(5000).emit('watch', { code }, (timeout, reply) => {
+      setBusy(false);
+      if (timeout) setError('O servidor demorou a responder.');
+      else if (!reply.ok) setError(reply.error);
+    });
+  }
+
   function act(action: Action, done?: () => void) {
     if (!socket.connected || restoring) return;
     setError('');
@@ -58,12 +95,14 @@ export function useRoom() {
       else {
         if (action.type === 'leave') {
           saveSession(null);
+          sessionStorage.removeItem(watchKey);
           setRoom(null);
+          setSpectating(null);
         }
         done?.();
       }
     });
   }
 
-  return { room, online, restoring, error, busy, enter, act };
+  return { room, spectating, online, restoring, error, busy, enter, watch, act };
 }

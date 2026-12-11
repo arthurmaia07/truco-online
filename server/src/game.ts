@@ -1,7 +1,7 @@
 import { strength } from '../../shared/cards.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { otherTeam, ranks, suits, teamOf } from '../../shared/protocol.js';
-import type { Bid, Card, Play, Round, Stake, Table, Team } from '../../shared/protocol.js';
+import type { Bid, Card, PublicTable, Play, Round, Stake, Table, Team } from '../../shared/protocol.js';
 
 export function assertRule(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -152,19 +152,25 @@ export class Game {
     if (this.score[winner] === 12) this.winner = winner;
   }
 
-  view(seat: number): Table {
-    const partnerHand = this.size === 4 && this.eleven === teamOf(seat)
-      ? this.hands[(seat + 2) % 4] : [];
+  publicView(): PublicTable {
     const bid = this.bid && {
       id: this.bid.id, by: this.bid.by, seat: this.bid.seat, value: this.bid.value,
       ageMs: Math.max(0, Date.now() - this.bid.startedAt),
     };
     return {
       number: this.number, score: this.score, dealer: this.dealer, turn: this.turn,
-      vira: this.vira, hand: this.hands[seat].map(card => this.iron ? null : card),
-      partnerHand, counts: this.hands.map(hand => hand.length), rounds: this.rounds,
+      vira: this.vira, counts: this.hands.map(hand => hand.length), rounds: this.rounds,
       plays: this.plays, stake: this.stake, bid, eleven: this.eleven,
-      iron: this.iron, canBid: this.canBid(seat), result: this.result, winner: this.winner,
+      iron: this.iron, result: this.result, winner: this.winner,
+    };
+  }
+
+  view(seat: number): Table {
+    return {
+      ...this.publicView(),
+      hand: this.hands[seat].map(card => this.iron ? null : card),
+      partnerHand: this.size === 4 && this.eleven === teamOf(seat) ? this.hands[(seat + 2) % 4] : [],
+      canBid: this.canBid(seat),
     };
   }
 }

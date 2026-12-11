@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { io, type Socket } from 'socket.io-client';
-import type { Action, ClientEvents, Reply, RoomView, ServerEvents, Session } from '../../shared/protocol.js';
+import type { Action, ClientEvents, Reply, RoomView, ServerEvents, Session, SpectatorView } from '../../shared/protocol.js';
 import { createTrucoServer } from './index.js';
 
 type Client = Socket<ServerEvents, ClientEvents>;
-type Peer = { socket: Client; view?: RoomView };
+type Peer = { socket: Client; view?: RoomView; spectating?: SpectatorView };
 
 async function waitFor<T>(read: () => T | undefined | false) {
   const deadline = Date.now() + 3000;
@@ -44,6 +44,7 @@ for (const size of [2, 4] as const) {
       const peer: Peer = { socket };
       clients.push(peer);
       socket.on('room', view => { peer.view = view; });
+      socket.on('spectating', view => { peer.spectating = view; });
       await once(socket, 'connect');
       return peer;
     }
@@ -53,6 +54,12 @@ for (const size of [2, 4] as const) {
     const session = unwrap(await host.socket.timeout(2000).emitWithAck('create', { name: 'Ana', size }));
     assert.match(session.code, /^\d{6}$/);
     assert.equal((await act(host, { type: 'start' })).ok, false);
+    const watch = (peer: Peer) => peer.socket.timeout(2000).emitWithAck('watch', { code: session.code });
+    let spectator = await connect();
+    unwrap(await watch(spectator));
+    await waitFor(() => spectator.spectating?.table === null);
+    assert.equal(spectator.spectating!.players.length, 1);
+    assert.equal((await watch(host)).ok, false);
     const players = [host];
     const sessions: Session[] = [session];
     for (let index = 1; index < size; index++) {
@@ -70,8 +77,27 @@ for (const size of [2, 4] as const) {
     }
     unwrap(await act(host, { type: 'start' }));
     await waitFor(() => players.every(peer => peer.view?.table?.hand.length === 3));
+    await waitFor(() => spectator.spectating?.table);
+    assert.equal(spectator.spectating!.players.length, size);
+    for (const action of [
+      { type: 'start' }, { type: 'play', index: 0, covered: false }, { type: 'bid' },
+      { type: 'answer', response: 'accept' }, { type: 'emoji', emoji: '🔥' }, { type: 'rematch' },
+    ] as const) assert.equal((await act(spectator, action)).ok, false);
+
+    spectator.socket.disconnect();
+    spectator = await connect();
+    unwrap(await watch(spectator));
+    const publicView = await waitFor(() => spectator.spectating);
+    assert.equal(spectator.view, undefined);
+    assert(!('messages' in publicView));
+    assert(!('reactions' in publicView));
+    assert(!('hand' in publicView.table!));
+    assert(!('partnerHand' in publicView.table!));
+    assert(!('canBid' in publicView.table!));
+
     const dealt = players.flatMap(peer => peer.view!.table!.hand);
     assert.equal(new Set(dealt.map(card => JSON.stringify(card))).size, size * 3);
+    for (const card of dealt) assert(!JSON.stringify(publicView).includes(JSON.stringify(card)));
     for (const peer of players) {
       const view = peer.view!;
       assert.equal(view.table!.partnerHand.length, 0);
@@ -94,6 +120,7 @@ for (const size of [2, 4] as const) {
       const partner = players.find(peer => peer.view!.seat === (senderSeat + 2) % 4)!;
       const opponents = players.filter(peer => peer !== sender && peer !== partner);
       const opponentPackets: unknown[][] = [];
+      spectator.socket.onAny((...args) => opponentPackets.push(args));
       for (const peer of opponents) peer.socket.onAny((...args) => opponentPackets.push(args));
       const raw = (action: unknown) => sender.socket.timeout(2000).emitWithAck('action', action as Action);
       assert.equal((await raw({ type: 'emoji', emoji: 'um texto' })).ok, false);
@@ -107,6 +134,7 @@ for (const size of [2, 4] as const) {
       unwrap(await act(sender, { type: 'emoji', emoji: '👍' }));
       await waitFor(() => partner.view?.reactions.length === 2);
       assert.deepEqual(opponentPackets, []);
+      spectator.socket.offAny();
       for (const peer of opponents) {
         assert.deepEqual(peer.view!.reactions, []);
         peer.socket.offAny();
@@ -147,6 +175,10 @@ for (const size of [2, 4] as const) {
         await waitFor(() => host.view!.table!.plays.length === 1);
         assert.equal(host.view!.table!.plays[0].card, null);
         assert(!JSON.stringify(host.view).includes(JSON.stringify(hidden)));
+        const watchedTable = await waitFor(() => spectator.spectating?.table?.plays.length === 1 && spectator.spectating.table);
+        assert.equal(watchedTable.rounds[0].plays.length, size);
+        assert.equal(watchedTable.plays[0].card, null);
+        assert(!JSON.stringify(watchedTable).includes(JSON.stringify(hidden)));
       }
 
       const turn = host.view!.table!.turn;
@@ -158,6 +190,7 @@ for (const size of [2, 4] as const) {
         await waitFor(() => players.every(peer => peer.view?.table?.bid?.value === value));
         const bid = host.view!.table!.bid!;
         assert.equal(bid.seat, sender.view!.seat);
+        await waitFor(() => spectator.spectating?.table?.bid?.id === bid.id);
         assert(!requests.has(bid.id));
         requests.add(bid.id);
         for (const peer of players) {
@@ -172,9 +205,19 @@ for (const size of [2, 4] as const) {
     }
     assert.notEqual(host.view!.table!.winner, null);
     assert.equal(Math.max(...host.view!.table!.score), 12);
+    await waitFor(() => spectator.spectating?.table?.score.includes(12));
     for (const peer of players) unwrap(await act(peer, { type: 'rematch' }));
     await waitFor(() => players.every(peer => peer.view?.table?.score.every(score => score === 0) && peer.view.reactions.length === 0));
     unwrap(await act(players.at(-1)!, { type: 'leave' }));
     await waitFor(() => host.view?.table === null && host.view.players.length === size - 1);
+    await waitFor(() => spectator.spectating?.table === null);
+
+    unwrap(await act(spectator, { type: 'leave' }));
+    const nextSpectator = await connect();
+    unwrap(await watch(nextSpectator));
+    const closed = once(nextSpectator.socket, 'spectatorClosed');
+    for (const player of players.slice(0, -1)) unwrap(await act(player, { type: 'leave' }));
+    await closed;
+    assert.equal((await watch(spectator)).ok, false);
   });
 }

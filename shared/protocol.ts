@@ -19,14 +19,12 @@ export type Play = { seat: number; card: Card | null };
 export type Round = { plays: Play[]; winner: Team | null };
 export type Message = { id: number; name: string; text: string };
 export type Player = { name: string; seat: number; online: boolean };
-export type Table = {
+export type PublicTable = {
   number: number;
   score: [number, number];
   dealer: number;
   turn: number;
   vira: Card;
-  hand: (Card | null)[];
-  partnerHand: Card[];
   counts: number[];
   rounds: Round[];
   plays: Play[];
@@ -34,9 +32,15 @@ export type Table = {
   bid: Bid | null;
   eleven: Team | null;
   iron: boolean;
-  canBid: boolean;
   result: { winner: Team | null; points: number; reason: 'cartas' | 'recusa' } | null;
   winner: Team | null;
+};
+export type Table = PublicTable & { hand: (Card | null)[]; partnerHand: Card[]; canBid: boolean };
+export type SpectatorView = {
+  code: string;
+  size: 2 | 4;
+  players: Player[];
+  table: PublicTable | null;
 };
 export type RoomView = {
   code: string;
@@ -61,10 +65,15 @@ export type Session = { code: string; token: string };
 export interface ClientEvents {
   create: (input: { name: string; size: 2 | 4 }, ack: (reply: Reply<Session>) => void) => void;
   join: (input: { code: string; name: string }, ack: (reply: Reply<Session>) => void) => void;
+  watch: (input: { code: string }, ack: (reply: Reply) => void) => void;
   resume: (input: Session, ack: (reply: Reply<Session>) => void) => void;
   action: (action: Action, ack: (reply: Reply) => void) => void;
 }
-export interface ServerEvents { room: (room: RoomView) => void }
+export interface ServerEvents {
+  room: (room: RoomView) => void;
+  spectating: (room: SpectatorView) => void;
+  spectatorClosed: () => void;
+}
 export const teamOf = (seat: number): Team => seat % 2 === 0 ? 0 : 1;
 export const otherTeam = (team: Team): Team => team === 0 ? 1 : 0;
 export const stakeNames = { 1: 'Um', 3: 'Truco', 6: 'Seis', 9: 'Nove', 12: 'Doze' };
